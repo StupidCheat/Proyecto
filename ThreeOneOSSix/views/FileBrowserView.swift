@@ -111,12 +111,6 @@ struct FileBrowserView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            AppSearchField(
-                text: $fileSearchText,
-                prompt: language.text("browser.search_files"),
-                clearLabel: language.text("common.clear")
-            )
-            Divider()
             ScrollViewReader { proxy in
             List {
                 Section {
@@ -156,7 +150,6 @@ struct FileBrowserView: View {
             }
             }
         }
-        .navigationTitle(currentPath == containerPath ? title : (currentPath as NSString).lastPathComponent)
         .navigationBarTitleDisplayMode(.inline)
         .navigationDestination(for: FileBrowserDestination.self) { destination in
             FileBrowserView(
@@ -168,76 +161,8 @@ struct FileBrowserView: View {
                 filesTabSession: filesTabSession
             )
         }
-        .toolbar {
-            if let filesTabSession {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    FilesTabToolbarButton(session: filesTabSession)
-                }
-            }
-            ToolbarItem(placement: .navigationBarTrailing) {
-                sortMenu
-            }
-            if !readOnly {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button(isSelecting
-                           ? language.text("common.cancel")
-                           : language.text("browser.select")) {
-                        toggleSelectionMode()
-                    }
-                    .disabled(activityText != nil || importSession != nil)
-                }
-            }
-            if !readOnly {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    if isSelecting {
-                        Button(selectionActionTitle, action: toggleAllSelection)
-                            .disabled(entries.isEmpty)
-                    } else {
-                        Menu {
-                        if let payload = fileOperationCoordinator.payload {
-                            Button {
-                                beginPaste(payload)
-                            } label: {
-                                Label(
-                                    language.text("browser.paste_count", Int64(payload.itemCount)),
-                                    systemImage: "doc.on.clipboard"
-                                )
-                            }
-                            Button(role: .destructive) {
-                                fileOperationCoordinator.clear()
-                            } label: {
-                                Label(language.text("browser.clear_clipboard"), systemImage: "xmark")
-                            }
-                            Divider()
-                        }
-                        Button {
-                            requestImportPicker()
-                        } label: {
-                            Label(
-                                language.text("browser.import_files"),
-                                systemImage: "square.and.arrow.down"
-                            )
-                        }
-                        Divider()
-                        Button {
-                            presentNamePrompt(.createFile)
-                        } label: {
-                            Label(language.text("browser.new_file"), systemImage: "doc.badge.plus")
-                        }
-                        Button {
-                            presentNamePrompt(.createFolder)
-                        } label: {
-                            Label(language.text("browser.new_folder"), systemImage: "folder.badge.plus")
-                        }
-                    } label: {
-                        Image(systemName: "plus")
-                    }
-                    .disabled(activityText != nil || importSession != nil || transferSession != nil)
-                    .accessibilityLabel(language.text("browser.add"))
-                }
-            }
-            }
-        }
+        .toolbar(.hidden, for: .navigationBar)
+        .navigationBarBackButtonHidden(true)
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !readOnly, isSelecting {
                 FileSelectionActionBar(
