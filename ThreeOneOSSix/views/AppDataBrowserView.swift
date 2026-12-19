@@ -18,14 +18,17 @@ struct AppDataBrowserView: View {
     @State private var catalogCreatedAt: Date?
     @State private var sortByName = true
     @State private var containerSizes: [String: Int64] = [:]
+    @State private var didAutoOpenTarget = false
     @AppStorage("browser.containerSizes") private var containerSizesJSON: String = "{}"
     @Binding private var tabSession: FilesTabSession
     let onOpenSettings: () -> Void
     let onOpenLogs: () -> Void
 
     // Fixed product shape: only this bundle is shown in the Files browser's
-    // app list, regardless of what is actually installed on the device.
-    private static let allowedBundleIDs: Set<String> = ["com.dts.freefireth"]
+    // app list, regardless of what is actually installed on the device, and
+    // the app opens straight into it instead of showing the (single-row) list.
+    private static let targetBundleID = "com.dts.freefireth"
+    private static let allowedBundleIDs: Set<String> = [targetBundleID]
 
     init(
         tabSession: Binding<FilesTabSession>,
@@ -148,6 +151,10 @@ struct AppDataBrowserView: View {
                     hasLoaded = true
                     reload()
                 }
+                autoOpenTargetIfNeeded(tabID: tabID)
+            }
+            .onChange(of: apps.first(where: { $0.bundleID == Self.targetBundleID })?.containerPath) { _ in
+                autoOpenTargetIfNeeded(tabID: tabID)
             }
             .navigationDestination(for: FileBrowserDestination.self) { destination in
                 if destination.startPath == destination.containerPath {
@@ -168,6 +175,27 @@ struct AppDataBrowserView: View {
                 }
             }
         }
+    }
+
+    /// Skips the (single-row) app list and pushes straight into the target
+    /// bundle's container as soon as it has been discovered, so the Files
+    /// tab opens directly on com.dts.freefireth. Fires once per tab, and
+    /// only while that tab's navigation stack is still empty (so it never
+    /// yanks the user back if they've already drilled into a subfolder).
+    private func autoOpenTargetIfNeeded(tabID: UUID) {
+        guard !didAutoOpenTarget else { return }
+        guard tabSession.navigationPath(for: tabID).isEmpty else { return }
+        guard let target = apps.first(where: { $0.bundleID == Self.targetBundleID }),
+              !target.containerPath.isEmpty
+        else { return }
+        didAutoOpenTarget = true
+        let destination = FileBrowserDestination(
+            containerPath: target.containerPath,
+            startPath: target.containerPath,
+            title: target.displayName,
+            bundleID: target.bundleID
+        )
+        tabSession.setNavigationPath([destination], for: tabID)
     }
 
     private func navigationPath(for tabID: UUID) -> Binding<[FileBrowserDestination]> {
