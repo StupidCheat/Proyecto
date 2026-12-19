@@ -232,7 +232,7 @@ struct ContentView: View {
 
     private var featureVisibility: FeatureVisibility {
         FeatureVisibility(
-            selectedSections: [.home, .files, .search, .cleaner, .wallpapers],
+            selectedSections: [.files],
             wallpapersSupported: WallpaperFeatureSupportPolicy.isSupported(
                 major: AppInfo.versionTuple.major
             ),
@@ -244,7 +244,7 @@ struct ContentView: View {
         let selected = AppSection(rawValue: tabNavigation.selectedTab)
         return selected.flatMap {
             featureVisibility.isVisible($0) ? $0 : nil
-        } ?? .home
+        } ?? .files
     }
 
     private func openSettings() {
@@ -274,4 +274,3 @@ private struct CompactTabLabel: View {
         Text(title)
     }
 }
-
