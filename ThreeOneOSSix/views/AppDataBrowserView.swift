@@ -113,30 +113,7 @@ struct AppDataBrowserView: View {
             appList
             .navigationTitle(language.text("browser.title"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    FilesTabToolbarButton(session: $tabSession)
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    sortMenu
-                }
-                ToolbarItem(placement: .navigationBarTrailing) {
-                    Button { reload(refreshLaunchServices: true) } label: {
-                        if isResolving {
-                            ProgressView()
-                        } else {
-                            Image(systemName: "arrow.clockwise")
-                        }
-                    }
-                    .disabled(isResolving)
-                    .accessibilityLabel(language.text("browser.retry"))
-                }
-                AppUtilityToolbar(
-                    language: language,
-                    onOpenSettings: onOpenSettings,
-                    onOpenLogs: onOpenLogs
-                )
-            }
+            .toolbar(.hidden, for: .navigationBar)
             .onAppear {
                 // Decode the persisted size map once per view instance, not
                 // per row render (rows used to JSON-decode it every body).
@@ -210,44 +187,12 @@ struct AppDataBrowserView: View {
             if horizontalSizeClass == .regular {
                 FilesTabStrip(session: $tabSession)
             }
-            AppSearchField(
-                text: $searchText,
-                prompt: language.text("browser.search"),
-                clearLabel: language.text("common.clear")
-            )
-            Divider()
             appRows
         }
     }
 
     private var appRows: some View {
         List {
-            if let workspaceURL {
-                Section(language.text("browser.workspace")) {
-                    let workspaceDestination = FileBrowserDestination(
-                        containerPath: workspaceURL.path,
-                        startPath: workspaceURL.path,
-                        title: "3106",
-                        bundleID: nil
-                    )
-                    NavigationLink(value: workspaceDestination) {
-                        HStack(spacing: 10) {
-                            AppRowIcon(systemName: "folder.fill")
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text("3106")
-                                    .font(.subheadline.weight(.semibold))
-                                Text(language.text("browser.workspace_subtitle"))
-                                    .font(.caption)
-                                    .foregroundStyle(.secondary)
-                            }
-                        }
-                        .padding(.vertical, 2)
-                    }
-                    .contextMenu {
-                        openInNewTabButton(workspaceDestination)
-                    }
-                }
-            }
             Section {
                 ForEach(filteredApps) { app in
                     if app.containerPath.isEmpty {
