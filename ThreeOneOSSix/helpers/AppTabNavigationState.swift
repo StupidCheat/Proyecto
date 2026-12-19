@@ -107,11 +107,11 @@ struct FeatureVisibility: Equatable {
     }
 
     var visibleSections: [AppSection] {
-        // Fixed product shape: Files only. Home/Features, Search, Cleaner
+        // Fixed product shape: Files + Patch. Home/Features, Search, Cleaner
         // and Backup have been removed from the tab bar; their views and
         // services remain in the codebase but are no longer reachable from
         // navigation.
-        [.files]
+        [.files, .installed]
     }
 
     func isVisible(_ section: AppSection) -> Bool {
