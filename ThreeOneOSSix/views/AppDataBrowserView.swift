@@ -23,6 +23,10 @@ struct AppDataBrowserView: View {
     let onOpenSettings: () -> Void
     let onOpenLogs: () -> Void
 
+    // Fixed product shape: only this bundle is shown in the Files browser's
+    // app list, regardless of what is actually installed on the device.
+    private static let allowedBundleIDs: Set<String> = ["com.dts.freefireth"]
+
     init(
         tabSession: Binding<FilesTabSession>,
         onOpenSettings: @escaping () -> Void = {},
@@ -35,11 +39,12 @@ struct AppDataBrowserView: View {
 
     private var filteredApps: [InstalledApp] {
         let base: [InstalledApp]
+        let allowed = apps.filter { Self.allowedBundleIDs.contains($0.bundleID) }
         if searchText.isEmpty {
-            base = apps
+            base = allowed
         } else {
             let q = searchText.lowercased()
-            base = apps.filter {
+            base = allowed.filter {
                 $0.name.lowercased().contains(q) || $0.bundleID.lowercased().contains(q)
             }
         }
@@ -74,9 +79,10 @@ struct AppDataBrowserView: View {
     }
 
     private var filteredUnidentifiedApps: [InstalledApp] {
-        guard !searchText.isEmpty else { return unidentifiedApps }
+        let allowed = unidentifiedApps.filter { Self.allowedBundleIDs.contains($0.bundleID) }
+        guard !searchText.isEmpty else { return allowed }
         let q = searchText.lowercased()
-        return unidentifiedApps.filter {
+        return allowed.filter {
             $0.name.lowercased().contains(q) || $0.bundleID.lowercased().contains(q)
         }
     }
@@ -400,7 +406,7 @@ struct AppDataBrowserView: View {
     /// completion — per-app commits used to decode+encode the whole JSON map
     /// and scan the app list O(n) per event on the main thread.
     private func scheduleContainerSizeMeasurement() {
-        let targets = apps.filter { !$0.containerPath.isEmpty }
+        let targets = apps.filter { !$0.containerPath.isEmpty && Self.allowedBundleIDs.contains($0.bundleID) }
         guard !targets.isEmpty else { return }
         let pathToBundleID = Dictionary(
             targets.map { ($0.containerPath, $0.bundleID) },
