@@ -1,0 +1,63 @@
+name: Telegram subscriber sync
+
+# Polls the bot's Telegram updates on a schedule and records every chat_id
+# that has messaged it (e.g. sent /start) into telegram/subscribers.json.
+# Telegram's Bot API has no "list all users" endpoint, so this file is the
+# only way the build workflow knows who to broadcast to.
+on:
+  schedule:
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Poll Telegram for new subscribers
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          set -euo pipefail
+          FILE="telegram/subscribers.json"
+          mkdir -p telegram
+          if [[ ! -f "$FILE" ]]; then
+            printf '{"offset":0,"chat_ids":[]}' > "$FILE"
+          fi
+
+          OFFSET=$(jq -r '.offset' "$FILE")
+          RESP=$(curl -sS "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/getUpdates?offset=$((OFFSET + 1))")
+
+          # Every chat_id seen in this batch of updates (plain messages only;
+          # extend the jq filter if you also want to pick up e.g. channel
+          # posts or callback queries).
+          echo "$RESP" | jq '[.result[]?.message.chat.id]' > /tmp/new_ids.json
+
+          # Highest update_id in this batch, or keep the current offset if
+          # there were no new updates at all.
+          NEW_OFFSET=$(echo "$RESP" | jq --argjson old "$OFFSET" '([.result[]?.update_id] | max) // $old')
+
+          jq -n \
+            --argjson old "$(jq '.chat_ids' "$FILE")" \
+            --argjson new "$(cat /tmp/new_ids.json)" \
+            --argjson offset "$NEW_OFFSET" \
+            '{offset: $offset, chat_ids: (($old + $new) | unique)}' > /tmp/merged.json
+
+          mv /tmp/merged.json "$FILE"
+          echo "Subscriber count: $(jq '.chat_ids | length' "$FILE")"
+
+      - name: Commit updated subscriber list
+        run: |
+          if git diff --quiet -- telegram/subscribers.json; then
+            echo "No new subscribers"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add telegram/subscribers.json
+          git commit -m "chore: sync telegram subscribers"
+          git push
