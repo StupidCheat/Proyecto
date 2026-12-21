@@ -26,11 +26,18 @@ jobs:
 
       - name: Build
         run: |
+          set -o pipefail
           xcodebuild -project ThreeOneOSSix.xcodeproj -scheme 3106 \
             -configuration Release -sdk iphoneos \
             -derivedDataPath "$RUNNER_TEMP/DerivedData" \
-            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGNING_IDENTITY="" \
-            build
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY="" \
+            EXPANDED_CODE_SIGN_IDENTITY_NAME="" \
+            DEVELOPMENT_TEAM="" \
+            ONLY_ACTIVE_ARCH=NO \
+            build | tee xcodebuild.log
 
       - name: Package unsigned IPA
         run: |
@@ -65,6 +72,14 @@ jobs:
             exit 1
           fi
           echo "artifact sentinel OK (sentinel=$SENTINEL count=$COUNT)"
+
+      - name: Upload xcodebuild log on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: xcodebuild-log
+          path: xcodebuild.log
+          if-no-files-found: ignore
 
       - name: Upload artifact
         uses: actions/upload-artifact@v4
