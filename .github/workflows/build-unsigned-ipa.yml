@@ -71,3 +71,66 @@ jobs:
         with:
           name: 3106-unsigned-ipa
           path: "3106-*-unsigned.ipa"
+
+      # Broadcasts the build result to every chat_id the "Telegram subscriber
+      # sync" workflow has recorded (telegram/subscribers.json). Runs even if
+      # an earlier step failed (if: always()) so a broken build still notifies.
+      # Requires one repo secret: TELEGRAM_BOT_TOKEN.
+      - name: Notify Telegram (status)
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          if [[ "${{ job.status }}" == "success" ]]; then
+            TEXT=$(printf '✅ 3106 build OK\nVersion: %s (%s)\nCommit: %s\n%s' \
+              "${IPA_VERSION:-?}" "${IPA_BUILD:-?}" "$SHORT_SHA" "$RUN_URL")
+          else
+            TEXT=$(printf '❌ 3106 build failed\nCommit: %s\n%s' "$SHORT_SHA" "$RUN_URL")
+          fi
+          FILE="telegram/subscribers.json"
+          if [[ ! -f "$FILE" ]]; then
+            echo "No subscriber list yet ($FILE) — nothing to notify."
+            exit 0
+          fi
+          for CHAT_ID in $(jq -r '.chat_ids[]' "$FILE"); do
+            curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+              --data-urlencode "chat_id=${CHAT_ID}" \
+              --data-urlencode "text=${TEXT}" \
+              -o /dev/null
+          done
+
+      # Sends the IPA itself as a Telegram document, to every subscriber, when
+      # the build succeeded and the file is under Telegram's 50 MB bot upload
+      # limit; otherwise sends each subscriber a link to the Actions run
+      # instead (where the artifact can be downloaded by anyone with repo
+      # access).
+      - name: Notify Telegram (IPA)
+        if: success()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+        run: |
+          FILE="telegram/subscribers.json"
+          if [[ ! -f "$FILE" ]]; then
+            echo "No subscriber list yet ($FILE) — nothing to notify."
+            exit 0
+          fi
+          IPA_FILE=$(ls 3106-*-unsigned.ipa | head -1)
+          SIZE=$(stat -f%z "$IPA_FILE")
+          MAX=52428800
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          for CHAT_ID in $(jq -r '.chat_ids[]' "$FILE"); do
+            if [[ "$SIZE" -le "$MAX" ]]; then
+              curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendDocument" \
+                -F "chat_id=${CHAT_ID}" \
+                -F "document=@${IPA_FILE}" \
+                -F "caption=3106 ${IPA_VERSION} (${IPA_BUILD})" \
+                -o /dev/null
+            else
+              curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+                --data-urlencode "chat_id=${CHAT_ID}" \
+                --data-urlencode "text=IPA too large for Telegram (${SIZE} bytes). Download it from: ${RUN_URL}" \
+                -o /dev/null
+            fi
+          done
