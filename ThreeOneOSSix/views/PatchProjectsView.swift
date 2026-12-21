@@ -33,9 +33,6 @@ struct PatchProjectsView: View {
     @State private var isImportingWallpapers = false
     @State private var showSimulatedWallpaperDetail = false
     @State private var simulatedWallpaperDetailGate = OneShotPresentationGate()
-    @State private var detailItem: PatchLibraryItem?
-    @State private var workingItemIDs: Set<UUID> = []
-    @State private var patchActionAlert: PatchStoreAlert?
     let onOpenSettings: () -> Void
     let onOpenLogs: () -> Void
 
@@ -276,13 +273,6 @@ struct PatchProjectsView: View {
                     secondaryButton: .cancel(Text(language.text("common.cancel")))
                 )
             }
-            .alert(item: $patchActionAlert) { alert in
-                Alert(
-                    title: Text(language.text(alert.titleKey)),
-                    message: Text(alert.message(language: language)),
-                    dismissButton: .default(Text(language.text("common.ok")))
-                )
-            }
             .onAppear {
                 reloadWallpaperPackages()
                 consumeExternalImport()
@@ -304,9 +294,6 @@ struct PatchProjectsView: View {
                         onApplied: reloadWallpaperPackages
                     )
                 }
-            }
-            .navigationDestination(item: $detailItem) { item in
-                PatchProjectDetailView(store: store, projectID: item.id)
             }
             .onChange(of: draftCoordinator.importRequest?.id) { _ in
                 consumeExternalImport()
@@ -435,66 +422,6 @@ struct PatchProjectsView: View {
         return language.text("wallpaper.error.unknown")
     }
 
-    /// Whether this patch's most recent apply is still in effect (a receipt
-    /// exists). Drives the row switch; recomputed fresh on every render so
-    /// it reflects the DevicePatchService receipt store after store.reload().
-    private func isApplied(_ item: PatchLibraryItem) -> Bool {
-        DevicePatchService.latestReceipt(projectID: item.id) != nil
-    }
-
-    /// Row switch handler: applies or restores a single patch directly from
-    /// the list, without routing through the detail/"apply" screen. Mirrors
-    /// PatchProjectDetailView.apply()/restore() but keeps its own per-row
-    /// busy state so other rows stay interactive while one is working.
-    private func toggleApplied(_ item: PatchLibraryItem, newValue: Bool) {
-        guard let baseProject = item.project else { return }
-        workingItemIDs.insert(item.id)
-        if newValue {
-            Task.detached(priority: .userInitiated) {
-                do {
-                    let project = item.summary.schemaVersion >= 2 && item.canInspectContents
-                        ? try PatchProjectLibrary.synchronizeWorkspace(item: item)
-                        : baseProject
-                    _ = try DevicePatchService.apply(project: project)
-                    await MainActor.run {
-                        store.reload()
-                        workingItemIDs.remove(item.id)
-                    }
-                } catch {
-                    await MainActor.run {
-                        workingItemIDs.remove(item.id)
-                        patchActionAlert = PatchStoreAlert(
-                            titleKey: "common.failed",
-                            messageKey: "patch.error.apply"
-                        )
-                    }
-                }
-            }
-        } else {
-            guard let receipt = DevicePatchService.latestReceipt(projectID: item.id) else {
-                workingItemIDs.remove(item.id)
-                return
-            }
-            Task.detached(priority: .userInitiated) {
-                do {
-                    try DevicePatchService.restore(receipt: receipt)
-                    await MainActor.run {
-                        store.reload()
-                        workingItemIDs.remove(item.id)
-                    }
-                } catch {
-                    await MainActor.run {
-                        workingItemIDs.remove(item.id)
-                        patchActionAlert = PatchStoreAlert(
-                            titleKey: "common.failed",
-                            messageKey: "patch.error.restore"
-                        )
-                    }
-                }
-            }
-        }
-    }
-
     @ViewBuilder
     private func itemRow(_ item: PatchLibraryItem) -> some View {
         if item.isLocked {
@@ -503,31 +430,10 @@ struct PatchProjectsView: View {
             }
             .buttonStyle(.plain)
         } else {
-            HStack(spacing: 12) {
+            NavigationLink {
+                PatchProjectDetailView(store: store, projectID: item.id)
+            } label: {
                 PatchProjectRow(item: item, language: language)
-                Spacer(minLength: 8)
-                if workingItemIDs.contains(item.id) {
-                    ProgressView()
-                } else {
-                    Toggle(
-                        "",
-                        isOn: Binding(
-                            get: { isApplied(item) },
-                            set: { toggleApplied(item, newValue: $0) }
-                        )
-                    )
-                    .labelsHidden()
-                    .tint(AppTheme.accent)
-                    .accessibilityLabel(language.text("patch.apply"))
-                }
-            }
-            .contentShape(Rectangle())
-            .contextMenu {
-                Button {
-                    detailItem = item
-                } label: {
-                    Label(language.text("patch.edit"), systemImage: "pencil")
-                }
             }
         }
     }
